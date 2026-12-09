@@ -1,0 +1,18 @@
+[Unit]
+Description=电商数据平台 每日流水线
+Documentation=file://__PROJECT_DIR__/README.md
+After=network-online.target mysql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=__RUN_USER__
+WorkingDirectory=__PROJECT_DIR__
+ExecStart=__PROJECT_DIR__/.venv/bin/python scripts/10_run_pipeline.py
+# 超时保护：正常 30 秒，给到 30 分钟足够
+TimeoutStartSec=1800
+# 失败不影响下次定时触发
+SuccessExitStatus=0
+
+[Install]
+WantedBy=multi-user.target

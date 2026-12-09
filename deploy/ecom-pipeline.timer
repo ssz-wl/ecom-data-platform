@@ -1,0 +1,13 @@
+[Unit]
+Description=电商数据平台 每日 02:30 触发流水线
+Documentation=file://__PROJECT_DIR__/README.md
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+# 机器关机错过了，开机后补跑一次
+Persistent=true
+# 加一点随机偏移，避免和其他任务同一秒抢资源
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target
