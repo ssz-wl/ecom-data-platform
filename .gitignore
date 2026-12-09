@@ -22,3 +22,7 @@ data/exports/
 .vscode/
 *.swp
 .DS_Store
+
+# 运行产物
+logs/
+reports/
