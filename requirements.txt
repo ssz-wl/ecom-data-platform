@@ -1,0 +1,14 @@
+# 第 1 周最小依赖
+pymysql>=1.1
+cryptography>=42          # MySQL 8 的 caching_sha2_password 认证需要
+SQLAlchemy>=2.0
+pandas>=2.0
+python-dotenv>=1.0
+
+# 后续周次会用到，先列出来
+requests>=2.31
+beautifulsoup4>=4.12
+lxml>=5.0
+openpyxl>=3.1
+APScheduler>=3.10
+streamlit>=1.30

@@ -1,0 +1,184 @@
+# 电商运营多源数据自动化与质量监控平台
+
+把一家中小电商分散在业务库、第三方 API、运营网页里的数据，自动采集、清洗、校验、汇总，并产出每日报表与看板。
+目标不只是"能跑通"，而是**每条指标都能追溯、每个异常都能被自动发现**。
+
+> 阶段：第 2 周（业务库 + 造数 + ODS 层增量抽取）
+> 下一步：DWD/ADS 分层建模（第 3 周）
+
+---
+
+## 目录结构
+
+```
+ecom-data-platform/
+├── .env.example          # 配置模板，复制为 .env 后填写
+├── requirements.txt
+├── sql/
+│   ├── 01_src_schema.sql # 模拟业务库建表 DDL（8 张表）
+│   └── 02_dw_schema.sql  # 数仓 ODS 层 + ETL 元数据表
+├── scripts/
+│   ├── db.py             # 连接与配置（所有脚本共用）
+│   ├── etl_config.py     # 抽取任务配置（一张表一条规格）
+│   ├── setup_env.py      # 交互式生成 .env
+│   ├── 00_init_src.py    # 建业务库 + 建表（幂等）
+│   ├── 01_gen_seed_data.py  # 造数，约 31.5 万行
+│   ├── 02_check_src.py   # 业务库数据自检
+│   ├── 03_init_dw.py     # 建数仓库 + ODS 表（幂等）
+│   ├── 04_extract_ods.py # 增量抽取到 ODS 层
+│   ├── http_client.py    # 通用 HTTP 客户端：限流/重试/分页
+│   ├── 05_collect_weather.py  # 气象 API 采集
+│   └── 06_scrape_books.py     # 网页解析采集
+└── data/preview/         # 造数预览 CSV（不进 Git）
+```
+
+---
+
+## 快速开始
+
+```powershell
+# 1. 生成配置（会提示输入 MySQL 密码，输入时不回显）
+.\.venv\Scripts\python.exe scripts\setup_env.py
+
+# 2. 建库建表
+.\.venv\Scripts\python.exe scripts\00_init_src.py
+
+# 3. 造数（约 1–2 分钟，31.5 万行）
+.\.venv\Scripts\python.exe scripts\01_gen_seed_data.py --reset
+
+# 4. 自检
+.\.venv\Scripts\python.exe scripts\02_check_src.py
+```
+
+> 若在 PowerShell 里中文显示成乱码，先执行 `chcp 65001`，或用 PyCharm 内置终端运行。
+
+想先看数据长什么样、不落库：
+
+```powershell
+.\.venv\Scripts\python.exe scripts\01_gen_seed_data.py --dry-run
+```
+
+---
+
+## 业务库表结构（ecom_src）
+
+| 表 | 行数 | 说明 | 关键字段 |
+|---|---|---|---|
+| `categories` | 50 | 商品类目，两级（10 一级 / 40 二级） | `parent_id`、`level` |
+| `products` | 2,000 | 商品，含成本价与销售价 | `cost_price`、`sale_price`、`status` |
+| `users` | 20,000 | 用户，含注册时间与会员等级 | `register_time`、`city` |
+| `channels` | 10 | 渠道，分 search/ads/social/direct 四类 | `channel_type` |
+| `orders` | ~105,000 | 订单主表，含状态与金额 | `order_status`、`pay_amount`、`paid_at` |
+| `order_items` | ~181,000 | 订单明细，金额 = 数量 × 单价 | `quantity`、`unit_price`、`amount` |
+| `refunds` | ~3,700 | 退款单 | `refund_amount`、`refund_status` |
+| `ad_spend` | ~2,600 | 按日按渠道的广告投放 | `stat_date`、`cost`、`clicks` |
+
+订单状态：`1` 待付款 / `2` 待发货 / `3` 已发货 / `4` 已完成 / `5` 已取消 / `6` 退款中
+
+---
+
+## 造数的设计意图（面试可讲）
+
+1. **随机种子固定为 42**：任何机器、任何时间跑出来的数据完全一致，问题可复现。
+2. **订单量带业务规律**：周末 +28%、周五 +10%、一年内线性增长 35%、618/双11/双12 大促脉冲、每月 1 号小高峰。这样后面做环比、同比、异常检测才有真实信号，而不是一条直线。
+3. **刻意注入 11 类脏数据**：这是第 4 周质量模块的靶子。
+
+| # | 脏数据类型 | 位置 |
+|---|---|---|
+| 1 | 明细金额为负 | `order_items` |
+| 2 | 实付金额 > 商品总额 | `orders` |
+| 3 | 城市为空 | `users` |
+| 4 | 孤儿明细（订单号不存在） | `order_items` |
+| 5 | 退款金额 > 订单实付 | `refunds` |
+| 6 | 非法订单状态值 9 | `orders` |
+| 7 | 成本价 > 销售价 | `products` |
+| 8 | 下单时间早于业务起始日 | `orders` |
+| 9 | 曝光为 0 但点击 > 0 | `ad_spend` |
+| 10 | 类目父节点不存在 | `categories` |
+| 11 | 已完成订单缺支付时间 | `orders` |
+
+> 面试时这套东西的价值在于：你能说清"我知道数据会怎么脏，也知道怎么自动发现"，而不是"我做了个报表"。
+
+---
+
+## 环境说明
+
+- Python 3.12.8（虚拟环境 `.venv`）
+- MySQL 8.0.27，**端口 3305**（本机安装时改过，非默认 3306）
+- 依赖见 `requirements.txt`
+
+配置与代码分离：端口、账号、库名全部走 `.env`，换到 Linux 服务器只改配置，代码不动。
+
+---
+
+## 第 2 周：ODS 层与增量抽取
+
+```powershell
+.\.venv\Scripts\python.exe scripts\03_init_dw.py          # 建 ecom_dw + ODS 表
+.\.venv\Scripts\python.exe scripts\04_extract_ods.py      # 增量抽取
+.\.venv\Scripts\python.exe scripts\04_extract_ods.py --dry-run   # 只看 SQL 不写库
+.\.venv\Scripts\python.exe scripts\04_extract_ods.py --tables orders --full
+```
+
+### 三种抽取模式
+
+| 模式 | 适用场景 | 本项目的表 | 代价 |
+|---|---|---|---|
+| `full` | 小维度表（几万行内），简单可靠 | categories、channels、products、users | 每次全量重读 |
+| `incr_time` | 会更新的事实表，需源表有 `updated_at` | orders、refunds | 依赖源表有更新时间字段 |
+| `incr_id` | 只追加不修改的表，成本最低 | order_items、ad_spend | 无法捕获历史行修改 |
+
+### 三个关键机制
+
+**1. 水位表 `etl_watermark`**：记录每张表上次抽到哪个游标值，下次从那里继续。首次运行没有水位，自动退化为全量。
+
+**2. 回刷窗口 lookback**：按时间增量时，查询起点 = 水位 − 3 天。原因很实际——订单可能在下单两天后才改状态，如果只按 `created_at > 水位` 抽，这条变更永远进不来。代价是每次多读 3 天数据，通过 `ON DUPLICATE KEY UPDATE` 覆盖，不影响结果。
+
+**3. 幂等写入**：`INSERT ... ON DUPLICATE KEY UPDATE`，同一批数据重跑一百次，ODS 行数不变。这是"任务失败可以无脑重跑"的前提。
+
+### 实测结果
+
+| 场景 | 结果 |
+|---|---|
+| 首次全量 8 张表 | 315,513 行，14.2 秒 |
+| 第二次运行 | 仅 orders 197 行、refunds 10 行（回刷窗口），其余无新增，1.3 秒 |
+| 连续跑三次 | ODS 行数不变，验证幂等 |
+| 源表改 5 条订单且更新时间**早于水位 1 天** | 仍被抽出并覆盖，验证回刷窗口 |
+
+### ETL 元数据表
+
+- `etl_job_log`：每次运行一行，记录批次号、读取/写入行数、耗时、状态、失败原因
+- `etl_watermark`：每张表一行，记录游标列与当前水位
+
+> 面试可讲：为什么不用 `REPLACE INTO`（会删行重建，丢失自增与触发器语义）、为什么 `full` 模式不能用在事实表、水位推进失败怎么办。
+
+### 外部数据源（API + 网页）
+
+| 脚本 | 数据源 | 写入 | 实测结果 |
+|---|---|---|---|
+| `05_collect_weather.py` | open-meteo 公开气象 API（免费、无需 key） | `ods_weather` | 20 城 × 372 天 = **7,440 行**，40 次请求全成功，31.7s |
+| `06_scrape_books.py` | books.toscrape.com（公开爬虫练习站） | `ods_book_price` | 50 页 × 20 = **1,000 行**，21s |
+
+两者共用 `http_client.py`，它把采集里最烦的部分统一收了：
+
+- **限流**：最小请求间隔（天气 0.6s、抓书 0.4s），防止把对方打挂
+- **超时 + 重试**：最多 3 次，指数退避 1s → 2s → 4s 并加随机抖动
+- **分页**：`paginate()` 支持 `page/size` 和 `page-only` 两种风格
+- **请求日志**：每次请求（含失败重试）都写一行 `etl_fetch_log`，事后能查"当时到底报了什么错"
+
+失败兜底的实测：故意多抓一页（第 51 页不存在），重试 3 次后跳过，**前 50 页 1,000 条照常入库**，不会因为一个 404 把整批数据丢掉。
+
+> 踩坑记录：最初用**标题哈希**做主键，1000 条只入库 999 行——站内有两本同名书
+> `The Star-Touched Queen`。改用**商品 URL** 哈希后恢复 1000 行。
+> 这就是"业务主键"和"技术主键"的区别，面试常问。
+
+---
+
+## 后续计划
+
+- [x] 第 2 周：增量抽取（水位表 + 回刷窗口 + 幂等 upsert）→ `ecom_dw.ods_*`
+- [x] 第 2 周：API 采集（限流/重试/日志）+ 网页解析（翻页/容错）
+- [ ] 第 3 周：DWD/ADS 分层建模 + 指标口径字典
+- [ ] 第 4 周：数据质量规则 + 调度 + 告警
+- [ ] 第 5 周：自动日报 + Streamlit 看板 + DeepSeek 经营解读
+- [ ] 第 6 周：Linux 部署 + 文档 + 简历包装
