@@ -1,4 +1,4 @@
-"""经营看板（Streamlit）。
+﻿"""经营看板（Streamlit）。
 
 启动：
     .\\.venv\\Scripts\\python.exe -m streamlit run scripts/13_dashboard.py
@@ -20,6 +20,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from db import dw_db, get_engine  # noqa: E402
 
 st.set_page_config(page_title="电商经营看板", page_icon="📊", layout="wide")
+
+# 隐藏 Streamlit 自带的菜单、Deploy 按钮和页脚，截图更干净
+st.markdown(
+    """
+    <style>
+      #MainMenu {visibility: hidden;}
+      .stDeployButton {display: none;}
+      footer {visibility: hidden;}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 @st.cache_resource

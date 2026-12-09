@@ -8,6 +8,24 @@
 
 ---
 
+## 界面预览
+
+**经营看板 · 数据质量页**（Streamlit，5 个页签 + 侧边栏筛选）
+
+![看板-数据质量](docs/screenshots/dashboard-dq.png)
+
+**GMV 日趋势**（近 90 天，双 11 那天出现约 3 倍脉冲）
+
+![看板-趋势](docs/screenshots/dashboard-trend.png)
+
+**Excel 日报**
+
+| 概览 | 经营解读 |
+|---|---|
+| ![日报-概览](docs/screenshots/daily-report-overview.png) | ![日报-解读](docs/screenshots/daily-report-insight.png) |
+
+---
+
 ## 目录结构
 
 ```
