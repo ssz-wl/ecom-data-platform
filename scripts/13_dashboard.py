@@ -27,6 +27,8 @@ st.markdown(
     <style>
       #MainMenu {visibility: hidden;}
       .stDeployButton {display: none;}
+      [data-testid="stAppDeployButton"] {display: none;}
+      [data-testid="stToolbar"] {display: none;}
       footer {visibility: hidden;}
     </style>
     """,
