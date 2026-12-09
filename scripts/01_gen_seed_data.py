@@ -1,4 +1,4 @@
-"""生成 ecom_src 的模拟业务数据（约 33 万行）。
+﻿"""生成 ecom_src 的模拟业务数据（约 33 万行）。
 
 用法：
     python scripts/01_gen_seed_data.py --reset     # 清空后重新生成（推荐首次）
@@ -260,7 +260,14 @@ def gen_ad_spend(start: date, end: date) -> pd.DataFrame:
 # --------------------------------------------------------------------------
 # 刻意注入脏数据（第 4 周质量模块的素材）
 # --------------------------------------------------------------------------
-def inject_dirty(users, products, cats, orders, items, refunds, ads) -> list[str]:
+def inject_dirty(users, products, cats, orders, items, refunds, ads):
+    """注入 11 类脏数据。
+
+    注意：函数内对 DataFrame 的 .loc 赋值是"原地修改"，会影响调用方的对象；
+    但 pd.concat 这类操作会返回新对象，必须显式返回给调用方，
+    否则改动只存在于函数内（曾经就这么丢掉过 3 条孤儿明细）。
+    因此这里统一把处理后的 7 个 DataFrame 一起返回。
+    """
     issues = []
 
     # 1) 明细金额为负
@@ -320,7 +327,7 @@ def inject_dirty(users, products, cats, orders, items, refunds, ads) -> list[str
     orders.loc[idx, "paid_at"] = pd.NaT
     issues.append("orders：3 行已完成订单缺少支付时间")
 
-    return issues
+    return users, products, cats, orders, items, refunds, ads, issues
 
 
 # --------------------------------------------------------------------------
@@ -349,7 +356,9 @@ def main() -> None:
     refunds = gen_refunds(orders)
     ads = gen_ad_spend(start, end)
 
-    issues = inject_dirty(users, products, cats, orders, items, refunds, ads)
+    users, products, cats, orders, items, refunds, ads, issues = inject_dirty(
+        users, products, cats, orders, items, refunds, ads
+    )
 
     tables = {
         "categories": cats,
