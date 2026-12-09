@@ -45,6 +45,7 @@ STEPS: list[Step] = [
     Step(2, "07", "DWD 清洗构建", "07_build_dwd.py"),
     Step(3, "08", "ADS 指标汇总", "08_build_ads.py"),
     Step(4, "09", "数据质量检查", "09_dq_check.py", ("--no-alert",), critical=False),
+    Step(5, "12", "日报生成", "12_daily_report.py", (), critical=False),
 ]
 
 
