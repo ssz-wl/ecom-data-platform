@@ -18,15 +18,23 @@ from datetime import date
 import requests
 from sqlalchemy import text
 
-DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
-MODEL = "deepseek-chat"
+DEFAULT_BASE_URL = "https://api.deepseek.com"
+DEFAULT_MODEL = "deepseek-chat"
+
+
+def _endpoint() -> tuple[str, str]:
+    """允许通过 .env 换成任意 OpenAI 兼容接口（智谱、硅基流动、OpenAI 等）。"""
+    base = os.getenv("DEEPSEEK_BASE_URL", DEFAULT_BASE_URL).rstrip("/")
+    model = os.getenv("DEEPSEEK_MODEL", DEFAULT_MODEL)
+    return f"{base}/chat/completions", model
 
 SYSTEM_PROMPT = (
     "你是电商公司的数据分析师，负责给运营负责人写每日经营简报。"
     "要求：1) 只使用用户提供的数字，绝对不要自己计算或编造任何数值；"
     "2) 输出 3 条结论 + 1 条建议，每条一行，用「- 」开头；"
     "3) 语言简洁，面向业务，不要出现技术术语；"
-    "4) 如果某个指标看起来异常，指出可能原因，但要用'可能'而不是下结论。"
+    "4) 如果某个指标看起来异常，指出可能原因，但要用'可能'而不是下结论；"
+    "5) 直接输出最终结论，不要输出思考过程、不要复述输入数据。"
 )
 
 
@@ -150,24 +158,30 @@ def call_llm(snap: dict, timeout: int = 60) -> str | None:
     if not key:
         return None
 
+    url, model = _endpoint()
     payload = {
-        "model": MODEL,
+        "model": model,
         "messages": [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": json.dumps(snap, ensure_ascii=False)},
         ],
         "temperature": 0.3,
-        "max_tokens": 600,
+        "max_tokens": 3000,
     }
     try:
         resp = requests.post(
-            DEEPSEEK_URL,
+            url,
             headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
             json=payload,
             timeout=timeout,
         )
         resp.raise_for_status()
-        content = resp.json()["choices"][0]["message"]["content"].strip()
+        msg = (resp.json().get("choices") or [{}])[0].get("message") or {}
+        content = (msg.get("content") or "").strip()
+        if not content:
+            # 推理模型偶尔把结果全放在 reasoning_content 里，
+            # 或者 max_tokens 太小导致正文还没开始就被截断
+            content = (msg.get("reasoning_content") or "").strip()
         return content or None
     except Exception as exc:  # noqa: BLE001
         print(f"[warn] 调用大模型失败，降级为模板：{exc}")
