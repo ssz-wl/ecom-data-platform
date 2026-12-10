@@ -8,11 +8,12 @@ Wants=network-online.target
 Type=oneshot
 User=__RUN_USER__
 WorkingDirectory=__PROJECT_DIR__
+Environment=LANG=C.UTF-8
+Environment=PYTHONIOENCODING=utf-8
 ExecStart=__PROJECT_DIR__/.venv/bin/python scripts/10_run_pipeline.py
-# 超时保护：正常 30 秒，给到 30 分钟足够
+# 退出码：0=全部成功  1=关键步骤失败  2=仅质量阈值未达标（业务问题，不算服务故障）
+SuccessExitStatus=0 2
 TimeoutStartSec=1800
-# 失败不影响下次定时触发
-SuccessExitStatus=0
 
 [Install]
 WantedBy=multi-user.target

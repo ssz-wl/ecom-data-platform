@@ -44,7 +44,7 @@ STEPS: list[Step] = [
     Step(1, "04", "ODS 增量抽取", "04_extract_ods.py", ("--no-summary",)),
     Step(2, "07", "DWD 清洗构建", "07_build_dwd.py"),
     Step(3, "08", "ADS 指标汇总", "08_build_ads.py"),
-    Step(4, "09", "数据质量检查", "09_dq_check.py", ("--no-alert",), critical=False),
+    Step(4, "09", "数据质量检查", "09_dq_check.py", (), critical=False),
     Step(5, "12", "日报生成", "12_daily_report.py", (), critical=False),
 ]
 
@@ -126,7 +126,7 @@ def main() -> None:
     run_id = datetime.now().strftime("%Y%m%d%H%M%S")
     print(f"流水线运行 {run_id}，共 {len(steps)} 步\n")
 
-    failed: list[str] = []
+    failed: list[tuple[str, bool]] = []
     aborted = False
     total_start = time.time()
 
@@ -145,17 +145,27 @@ def main() -> None:
         print(f"\r  [{' OK ' if ok else 'FAIL'}] {step.name:<14} {duration:>6.1f}s  {tail.splitlines()[-1][:60] if tail else ''}")
 
         if not ok:
-            failed.append(step.name)
+            failed.append((step.name, step.critical))
             if step.critical:
                 aborted = True
                 print(f"        ↑ 关键步骤失败，中断后续步骤")
 
     total = time.time() - total_start
     print(f"\n总耗时 {total:.1f}s")
-    if failed:
-        print(f"失败步骤：{', '.join(failed)}")
+
+    critical_failed = [name for name, crit in failed if crit]
+    only_quality = [name for name, crit in failed if not crit]
+
+    if critical_failed:
+        print(f"失败步骤：{', '.join(critical_failed)}")
         print(f"日志：{LOG_DIR / f'pipeline_{run_id}.log'}")
         sys.exit(1)
+
+    if only_quality:
+        print(f"关键步骤全部成功，非关键步骤失败：{', '.join(only_quality)}")
+        print("（质量阈值不达标属于业务问题，流水线本身正常，退出码 2）")
+        sys.exit(2)
+
     print("全部成功")
 
 

@@ -6,6 +6,8 @@ After=network-online.target
 Type=simple
 User=__RUN_USER__
 WorkingDirectory=__PROJECT_DIR__
+Environment=LANG=C.UTF-8
+Environment=PYTHONIOENCODING=utf-8
 ExecStart=__PROJECT_DIR__/.venv/bin/python -m streamlit run scripts/13_dashboard.py \
     --server.port 8501 \
     --server.address 0.0.0.0 \
